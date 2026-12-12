@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PDF Saathi</title>
+<meta name="description" content="Free photo to PDF and PDF to image converter. Use camera or gallery, any number of photos, no login. Works offline and installs like an app.">
+<meta name="theme-color" content="#2D4BFF">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PDF Saathi">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: one narrow app column. Blue means photos, red means PDF; the active tab recolors the whole page so the direction is always clear. */
+:root {
+  color-scheme: light;
+  --bg: #F4F6FC; --surface: #FFFFFF; --fg: #0E1330; --muted: #566086; --line: #DDE2F2;
+  --img: #2D4BFF; --img-soft: #E6EAFF;
+  --pdf: #D92D24; --pdf-soft: #FDE7E5;
+  --on-accent: #FFFFFF; --ok: #0F7A56; --warn: #A15C00;
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --accent: var(--img); --accent-soft: var(--img-soft);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A0E22; --surface: #131937; --fg: #EEF1FF; --muted: #A2ABD0; --line: #29315A;
+    --img: #7B8FFF; --img-soft: #1B2557; --pdf: #FF7A72; --pdf-soft: #3B1D26;
+    --on-accent: #0A0E22; --ok: #5FD3A5; --warn: #FFC15E; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A0E22; --surface: #131937; --fg: #EEF1FF; --muted: #A2ABD0; --line: #29315A;
+  --img: #7B8FFF; --img-soft: #1B2557; --pdf: #FF7A72; --pdf-soft: #3B1D26;
+  --on-accent: #0A0E22; --ok: #5FD3A5; --warn: #FFC15E; color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 16px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.app { max-width: 720px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+.app[data-mode="pdf"] { --accent: var(--pdf); --accent-soft: var(--pdf-soft); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, a:focus-visible, input:focus-visible, label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+header { display: flex; align-items: center; gap: 12px; padding-block: 18px 8px; }
+header img { width: 40px; height: 40px; border-radius: 10px; display: block; }
+header h1 { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+header p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+#install { margin-left: auto; border: 1.5px solid var(--fg); background: transparent; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 13px; }
+
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 5px; margin-top: 10px; }
+.tabs button { border: 0; background: transparent; padding: 12px 8px; border-radius: 10px; font-weight: 700; font-size: 14.5px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 8px; }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); }
+.tabs svg { width: 18px; height: 18px; flex: none; }
+
+main { flex: 1; padding-block: 18px 24px; }
+h2 { margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.lead { margin: 6px 0 0; color: var(--muted); font-size: 15px; }
+
+.pick { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+.big { border: 2px solid var(--accent); background: var(--surface); border-radius: 16px; padding: 18px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; font-weight: 700; text-align: center; color: var(--fg); position: relative; }
+.big svg { width: 34px; height: 34px; color: var(--accent); }
+.big.solid { background: var(--accent); color: var(--on-accent); }
+.big.solid svg { color: var(--on-accent); }
+.big small { font-weight: 500; opacity: .8; font-size: 12.5px; }
+.big input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; font-size: 0; }
+.pick.one { grid-template-columns: 1fr; }
+.drop { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+body.dragging .big { background: var(--accent-soft); }
+
+.list-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 22px; }
+.list-head strong { font-size: 15px; }
+.link { background: none; border: 0; padding: 6px 0; color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.grid { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.thumb { aspect-ratio: 1; background: var(--accent-soft); display: grid; place-items: center; overflow: hidden; position: relative; }
+.thumb canvas, .thumb img { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; object-fit: contain; transition: transform .15s; }
+.badge { position: absolute; top: 6px; left: 6px; background: var(--fg); color: var(--bg); font-size: 11px; font-weight: 800; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; z-index: 1; }
+.tools { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); }
+.tools button { border: 0; background: transparent; height: 38px; font-size: 16px; font-weight: 700; color: var(--fg); }
+.tools button + button { border-left: 1px solid var(--line); }
+.tools button:disabled { opacity: .3; cursor: default; }
+.tools button.del { color: var(--pdf); }
+
+.opts { margin-top: 20px; display: grid; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { font-weight: 700; font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 8px; text-transform: uppercase; letter-spacing: .05em; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.seg span { display: block; padding: 9px 14px; border: 1.5px solid var(--line); border-radius: 999px; font-weight: 600; font-size: 14px; background: var(--bg); }
+.seg input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--fg); box-shadow: inset 0 0 0 1px var(--accent); }
+.seg input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.field { width: 100%; padding: 11px 14px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--bg); }
+.field-label { display: block; font-weight: 700; font-size: 13px; color: var(--muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .05em; }
+
+.bar { position: sticky; bottom: 0; margin-top: 18px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to bottom, transparent, var(--bg) 22%); }
+.go { width: 100%; border: 0; border-radius: 14px; padding: 16px; background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: 17px; }
+.go:disabled { opacity: .55; cursor: default; }
+
+.prog { margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.track { height: 10px; background: var(--accent-soft); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+.track i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .12s; }
+
+.done { margin-top: 18px; border: 2px solid var(--ok); background: var(--surface); border-radius: 16px; padding: 18px; }
+.done h3 { margin: 0; font-size: 1.15rem; color: var(--ok); font-weight: 800; }
+.done p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1.5px solid var(--accent); background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 12px 18px; font-weight: 700; font-size: 15px; text-decoration: none; }
+.btn.alt { background: transparent; color: var(--fg); border-color: var(--line); }
+.btn svg { width: 18px; height: 18px; }
+.note { margin: 12px 0 0; font-size: 13.5px; color: var(--warn); }
+.err { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--pdf-soft); color: var(--fg); border: 1px solid var(--pdf); font-size: 14px; }
+
+.file { margin-top: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; }
+.file svg { width: 30px; height: 30px; color: var(--accent); flex: none; }
+.file b { display: block; overflow-wrap: anywhere; }
+.file span { font-size: 13.5px; color: var(--muted); }
+.pw { display: flex; gap: 8px; margin-top: 12px; }
+.pw .field { flex: 1; min-width: 0; }
+
+.res { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.res li { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.res .pv { aspect-ratio: 3 / 4; background: var(--accent-soft); display: grid; place-items: center; font-size: 13px; color: var(--muted); overflow: hidden; }
+.res .pv img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.res .cap { padding: 8px 10px 4px; font-size: 12.5px; color: var(--muted); }
+.res .cap b { color: var(--fg); }
+.res a.dl { margin: 4px 10px 10px; text-align: center; padding: 9px; border-radius: 9px; border: 1.5px solid var(--accent); color: var(--fg); font-weight: 700; font-size: 14px; text-decoration: none; }
+.res a.dl[aria-disabled="true"] { opacity: .4; pointer-events: none; }
+
+footer { padding-block: 16px calc(20px + env(safe-area-inset-bottom, 0px)); font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line); display: grid; gap: 4px; }
+.hint { background: var(--accent-soft); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 380px) { .pick { grid-template-columns: 1fr; } }
+</style>
+
+</head>
+<body>
+<div class="app" data-mode="img" id="app">
+  <header>
+    <img src="icon-192.png" alt="" width="40" height="40">
+    <div><h1>PDF Saathi</h1><p>Photos to PDF. PDF to photos. Free.</p></div>
+    <button id="install" type="button" hidden>Install app</button>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Choose a tool">
+    <button type="button" role="tab" id="tab-img" aria-selected="true" aria-controls="p-img">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>
+      Photos → PDF
+    </button>
+    <button type="button" role="tab" id="tab-pdf" aria-selected="false" aria-controls="p-pdf">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+      PDF → Photos
+    </button>
+  </div>
+
+  <main>
+    <!-- PHOTOS TO PDF -->
+    <section id="p-img" role="tabpanel" aria-labelledby="tab-img">
+      <h2>Make a PDF from photos</h2>
+      <p class="lead">Take photos with your camera or pick them from your gallery. Add as many as you like.</p>
+
+      <div class="pick">
+        <label class="big solid">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>
+          Take photo<small>Open camera</small>
+          <input id="in-cam" type="file" accept="image/*" capture="environment" aria-label="Take a photo with the camera">
+        </label>
+        <label class="big">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>
+          From gallery<small>Select many at once</small>
+          <input id="in-gal" type="file" accept="image/*" multiple aria-label="Choose photos from the gallery">
+        </label>
+      </div>
+      <p class="drop" id="drop-img">You can also drag and drop photos here.</p>
+
+      <div id="img-work" hidden>
+        <div class="list-head"><strong id="count-img">0 photos</strong><button class="link" id="clear-img" type="button">Remove all</button></div>
+        <ul class="grid" id="grid" aria-label="Your photos in page order"></ul>
+
+        <div class="opts">
+          <fieldset>
+            <legend>Page size</legend>
+            <div class="seg" id="o-page">
+              <label><input type="radio" name="page" value="fit" checked><span>Same as photo</span></label>
+              <label><input type="radio" name="page" value="a4"><span>A4</span></label>
+              <label><input type="radio" name="page" value="letter"><span>Letter</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Quality</legend>
+            <div class="seg" id="o-qual">
+              <label><input type="radio" name="qual" value="best"><span>Best</span></label>
+              <label><input type="radio" name="qual" value="bal" checked><span>Balanced</span></label>
+              <label><input type="radio" name="qual" value="small"><span>Small file</span></label>
+            </div>
+          </fieldset>
+          <div>
+            <label class="field-label" for="name-img">File name</label>
+            <input class="field" id="name-img" type="text" value="my-photos" maxlength="60" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="prog" id="prog-img" hidden aria-live="polite"><span id="prog-img-t">Starting…</span><div class="track"><i id="prog-img-b"></i></div></div>
+        <div id="err-img"></div>
+        <div class="done" id="done-img" hidden>
+          <h3>Your PDF is ready</h3>
+          <p id="done-img-t"></p>
+          <div class="acts">
+            <a class="btn" id="dl-pdf" href="#" download="my-photos.pdf"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/></svg>Download PDF</a>
+            <button class="btn alt" id="share-pdf" type="button" hidden>Share</button>
+            <a class="btn alt" id="view-pdf" href="#" target="_blank" rel="noopener">Preview</a>
+          </div>
+        </div>
+
+        <div class="bar"><button class="go" id="go-img" type="button">Create PDF</button></div>
+      </div>
+    </section>
+
+    <!-- PDF TO PHOTOS -->
+    <section id="p-pdf" role="tabpanel" aria-labelledby="tab-pdf" hidden>
+      <h2>Turn a PDF into photos</h2>
+      <p class="lead">Every page becomes a separate image. Save them one by one or all together.</p>
+
+      <div class="pick one">
+        <label class="big solid">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14h6M9 17h4"/></svg>
+          Choose a PDF<small>From your phone or computer</small>
+          <input id="in-pdf" type="file" accept="application/pdf,.pdf" aria-label="Choose a PDF file">
+        </label>
+      </div>
+      <p class="drop" id="drop-pdf">You can also drag and drop a PDF here.</p>
+
+      <div id="pdf-work" hidden>
+        <div class="file">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+          <div><b id="pdf-name"></b><span id="pdf-meta"></span></div>
+        </div>
+
+        <div class="opts">
+          <fieldset>
+            <legend>Image type</legend>
+            <div class="seg" id="o-fmt">
+              <label><input type="radio" name="fmt" value="jpg" checked><span>JPG (smaller)</span></label>
+              <label><input type="radio" name="fmt" value="png"><span>PNG (sharper text)</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Quality</legend>
+            <div class="seg" id="o-dpi">
+              <label><input type="radio" name="dpi" value="100"><span>Fast</span></label>
+              <label><input type="radio" name="dpi" value="150" checked><span>Standard</span></label>
+              <label><input type="radio" name="dpi" value="220"><span>High</span></label>
+            </div>
+          </fieldset>
+          <div>
+            <label class="field-label" for="range">Pages (optional)</label>
+            <input class="field" id="range" type="text" inputmode="numeric" placeholder="All pages, or type 1-3, 5" autocomplete="off">
+          </div>
+        </div>
+
+        <div class="prog" id="prog-pdf" hidden aria-live="polite"><span id="prog-pdf-t">Starting…</span><div class="track"><i id="prog-pdf-b"></i></div></div>
+        <div id="err-pdf"></div>
+
+        <div class="done" id="done-pdf" hidden>
+          <h3 id="done-pdf-h">Your photos are ready</h3>
+          <p id="done-pdf-t"></p>
+          <div class="acts">
+            <button class="btn" id="zip-btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/></svg><span id="zip-t">Download all</span></button>
+            <button class="btn alt" id="share-img" type="button" hidden>Share / save to gallery</button>
+          </div>
+          <p class="note" id="zip-note" hidden></p>
+        </div>
+        <ul class="res" id="res" aria-label="Converted pages"></ul>
+
+        <div class="bar"><button class="go" id="go-pdf" type="button">Convert to photos</button></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>No login. No upload. Your files stay on your device.</span>
+    <span id="ios-hint" hidden>To install on iPhone: tap Share, then Add to Home Screen.</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var te = new TextEncoder();
+  var app = $("#app");
+
+  function fmtSize(n) { return n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function radio(name) { var e = document.querySelector('input[name="' + name + '"]:checked'); return e ? e.value : ""; }
+  function cleanName(v, fb) { v = (v || "").replace(/\.(pdf|zip|jpe?g|png)$/i, "").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-"); return v || fb; }
+  function showErr(id, msg) { var b = $(id); b.innerHTML = ""; if (msg) { var d = document.createElement("div"); d.className = "err"; d.setAttribute("role", "alert"); d.textContent = msg; b.appendChild(d); } }
+  function progress(p, t, text, frac) { p.hidden = false; $("#" + t).textContent = text; $("#" + t.replace(/-t$/, "-b")).style.width = Math.round(frac * 100) + "%"; }
+  function tick() { return new Promise(function (r) { setTimeout(r, 0); }); }
+  function mkCanvas(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+  function toBlob(cv, type, q) {
+    return new Promise(function (res, rej) { cv.toBlob(function (b) { b ? res(b) : rej(new Error("Could not save image")); }, type, q); });
+  }
+  function downloadHref(a, blob, name) { if (a._url) URL.revokeObjectURL(a._url); a._url = URL.createObjectURL(blob); a.href = a._url; a.download = name; }
+
+  /* ---------- tabs ---------- */
+  function setMode(m) {
+    app.dataset.mode = m;
+    $("#tab-img").setAttribute("aria-selected", m === "img");
+    $("#tab-pdf").setAttribute("aria-selected", m === "pdf");
+    $("#p-img").hidden = m !== "img"; $("#p-pdf").hidden = m !== "pdf";
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", m === "img" ? "#2D4BFF" : "#D92D24");
+    if (m === "pdf") loadPdfJs().catch(function () {});
+    try { var h = m === "img" ? "photos-to-pdf" : "pdf-to-photos"; if (location.hash !== "#" + h) history.replaceState(null, "", "#" + h); } catch (e) {}
+  }
+  $("#tab-img").addEventListener("click", function () { setMode("img"); });
+  $("#tab-pdf").addEventListener("click", function () { setMode("pdf"); });
+  if (/pdf-to-photos/.test(location.hash)) setMode("pdf");
+
+  /* ---------- PHOTOS -> PDF ---------- */
+  var items = [], uid = 0, thumbChain = Promise.resolve(), pdfUrlBlob = null;
+  var QUAL = { best: { max: 3000, q: 0.92 }, bal: { max: 2200, q: 0.82 }, small: { max: 1400, q: 0.68 } };
+
+  function addFiles(list) {
+    var added = 0;
+    Array.prototype.forEach.call(list, function (f) {
+      if (!(f.type && f.type.indexOf("image/") === 0) && !/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name)) return;
+      var it = { id: ++uid, file: f, rot: 0, el: null };
+      items.push(it); added++;
+      thumbChain = thumbChain.then(function () { return makeThumb(it); }).then(renderGrid, renderGrid);
+    });
+    if (added) { $("#done-img").hidden = true; showErr("#err-img", ""); renderGrid(); }
+  }
+  async function makeThumb(it) {
+    try {
+      var bmp = await createImageBitmap(it.file, { resizeWidth: 300, resizeQuality: "low" });
+      var c = mkCanvas(bmp.width, bmp.height); c.getContext("2d").drawImage(bmp, 0, 0); if (bmp.close) bmp.close();
+      it.el = c;
+    } catch (e) {
+      var img = new Image(); img.alt = ""; img.decoding = "async"; img.src = URL.createObjectURL(it.file); it.el = img;
+    }
+    await tick();
+  }
+  function renderGrid() {
+    var g = $("#grid"); g.innerHTML = "";
+    $("#img-work").hidden = items.length === 0;
+    items.forEach(function (it, i) {
+      var li = document.createElement("li"); li.className = "tile"; li.dataset.id = it.id;
+      var th = document.createElement("div"); th.className = "thumb";
+      var b = document.createElement("span"); b.className = "badge"; b.textContent = i + 1; th.appendChild(b);
+      if (it.el) { it.el.style.transform = "rotate(" + it.rot + "deg)"; th.appendChild(it.el); }
+      li.appendChild(th);
+      var t = document.createElement("div"); t.className = "tools";
+      t.innerHTML = '<button type="button" data-a="l" aria-label="Move earlier"' + (i === 0 ? " disabled" : "") + '>←</button>' +
+        '<button type="button" data-a="r" aria-label="Move later"' + (i === items.length - 1 ? " disabled" : "") + '>→</button>' +
+        '<button type="button" data-a="rot" aria-label="Rotate">↻</button>' +
+        '<button type="button" data-a="del" class="del" aria-label="Remove photo">✕</button>';
+      li.appendChild(t); g.appendChild(li);
+    });
+    var total = items.reduce(function (s, it) { return s + it.file.size; }, 0);
+    $("#count-img").textContent = plural(items.length, "photo") + " · " + fmtSize(total);
+    $("#go-img").textContent = items.length ? "Create PDF (" + plural(items.length, "photo") + ")" : "Create PDF";
+  }
+  $("#grid").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-a]"); if (!btn) return;
+    var id = +btn.closest(".tile").dataset.id, i = items.findIndex(function (x) { return x.id === id; });
+    var a = btn.dataset.a;
+    if (a === "l" && i > 0) { var t = items[i - 1]; items[i - 1] = items[i]; items[i] = t; }
+    else if (a === "r" && i < items.length - 1) { var t2 = items[i + 1]; items[i + 1] = items[i]; items[i] = t2; }
+    else if (a === "rot") items[i].rot = (items[i].rot + 90) % 360;
+    else if (a === "del") { var u = items[i].el && items[i].el.src; if (u && u.indexOf("blob:") === 0) URL.revokeObjectURL(u); items.splice(i, 1); }
+    $("#done-img").hidden = true; renderGrid();
+  });
+  $("#clear-img").addEventListener("click", function () { items = []; $("#done-img").hidden = true; showErr("#err-img", ""); $("#prog-img").hidden = true; renderGrid(); });
+  $("#in-cam").addEventListener("change", function (e) { addFiles(e.target.files); e.target.value = ""; });
+  $("#in-gal").addEventListener("change", function (e) { addFiles(e.target.files); e.target.value = ""; });
+
+  async function encode(it, q) {
+    var bmp, sw, sh;
+    try { bmp = await createImageBitmap(it.file); sw = bmp.width; sh = bmp.height; }
+    catch (e) {
+      bmp = await new Promise(function (res, rej) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = rej; im.src = URL.createObjectURL(it.file); });
+      sw = bmp.naturalWidth; sh = bmp.naturalHeight;
+    }
+    var rot = ((it.rot % 360) + 360) % 360, swap = rot === 90 || rot === 270;
+    var ow = swap ? sh : sw, oh = swap ? sw : sh;
+    var sc = Math.min(1, q.max / Math.max(ow, oh));
+    var cw = Math.max(1, Math.round(ow * sc)), ch = Math.max(1, Math.round(oh * sc));
+    var cv = mkCanvas(cw, ch), ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cw, ch);
+    ctx.translate(cw / 2, ch / 2); ctx.rotate(rot * Math.PI / 180);
+    var dw = sw * sc, dh = sh * sc; ctx.drawImage(bmp, -dw / 2, -dh / 2, dw, dh);
+    if (bmp.close) bmp.close(); else if (bmp.src) URL.revokeObjectURL(bmp.src);
+    var blob = await toBlob(cv, "image/jpeg", q.q);
+    cv.width = 0; cv.height = 0;
+    return { blob: blob, w: cw, h: ch };
+  }
+
+  function f2(n) { return String(+n.toFixed(2)); }
+  function layout(p, mode) {
+    var ar = p.w / p.h;
+    if (mode === "fit") { var L = 842, W = ar >= 1 ? L : L * ar, H = ar >= 1 ? L / ar : L; return { W: W, H: H, x: 0, y: 0, w: W, h: H }; }
+    var PW = mode === "a4" ? 595.28 : 612, PH = mode === "a4" ? 841.89 : 792;
+    if (ar > 1) { var t = PW; PW = PH; PH = t; }
+    var m = 24, aw = PW - 2 * m, ah = PH - 2 * m, w = aw, h = w / ar;
+    if (h > ah) { h = ah; w = h * ar; }
+    return { W: PW, H: PH, x: (PW - w) / 2, y: (PH - h) / 2, w: w, h: h };
+  }
+  function buildPdf(pages, mode) {
+    var parts = [], off = 0, offsets = [];
+    function push(x) { if (typeof x === "string") x = te.encode(x); parts.push(x); off += x.size !== undefined ? x.size : x.length; }
+    function obj(id, fn) { offsets[id] = off; push(id + " 0 obj\n"); fn(); push("endobj\n"); }
+    push(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a]));
+    var n = pages.length;
+    obj(1, function () { push("<< /Type /Catalog /Pages 2 0 R >>\n"); });
+    obj(2, function () { push("<< /Type /Pages /Kids [" + pages.map(function (_, i) { return (3 + 3 * i) + " 0 R"; }).join(" ") + "] /Count " + n + " >>\n"); });
+    pages.forEach(function (p, i) {
+      var pid = 3 + 3 * i, cid = pid + 1, iid = pid + 2, L = layout(p, mode);
+      obj(pid, function () { push("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + f2(L.W) + " " + f2(L.H) + "] /Resources << /XObject << /Im0 " + iid + " 0 R >> >> /Contents " + cid + " 0 R >>\n"); });
+      var content = "q " + f2(L.w) + " 0 0 " + f2(L.h) + " " + f2(L.x) + " " + f2(L.y) + " cm /Im0 Do Q";
+      obj(cid, function () { push("<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream\n"); });
+      obj(iid, function () {
+        push("<< /Type /XObject /Subtype /Image /Width " + p.w + " /Height " + p.h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + p.blob.size + " >>\nstream\n");
+        push(p.blob); push("\nendstream\n");
+      });
+    });
+    var total = 3 * n + 3, xref = off, x = "xref\n0 " + total + "\n0000000000 65535 f \n";
+    for (var id = 1; id < total; id++) x += String(offsets[id]).padStart(10, "0") + " 00000 n \n";
+    x += "trailer\n<< /Size " + total + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+    push(x);
+    return new Blob(parts, { type: "application/pdf" });
+  }
+
+  var busyImg = false;
+  $("#go-img").addEventListener("click", async function () {
+    if (busyImg || !items.length) return;
+    busyImg = true; var btn = this; btn.disabled = true;
+    showErr("#err-img", ""); $("#done-img").hidden = true;
+    var q = QUAL[radio("qual")] || QUAL.bal, mode = radio("page") || "fit";
+    var list = items.slice(), out = new Array(list.length), next = 0, done = 0, failed = 0;
+    progress($("#prog-img"), "prog-img-t", "Preparing 1 of " + list.length + "…", 0);
+    var t0 = performance.now();
+    async function worker() {
+      while (true) {
+        var i = next++; if (i >= list.length) return;
+        try { out[i] = await encode(list[i], q); } catch (e) { out[i] = null; failed++; }
+        done++; progress($("#prog-img"), "prog-img-t", "Preparing " + Math.min(done + 1, list.length) + " of " + list.length + "…", done / list.length);
+      }
+    }
+    try {
+      await Promise.all(Array.from({ length: Math.min(3, list.length) }, worker));
+      var pages = out.filter(Boolean);
+      if (!pages.length) throw new Error("None of these photos could be read. Try JPG or PNG photos.");
+      progress($("#prog-img"), "prog-img-t", "Building PDF…", 1);
+      var blob = buildPdf(pages, mode), name = cleanName($("#name-img").value, "my-photos") + ".pdf";
+      pdfUrlBlob = blob;
+      downloadHref($("#dl-pdf"), blob, name);
+      var v = $("#view-pdf"); if (v._url) URL.revokeObjectURL(v._url); v._url = URL.createObjectURL(blob); v.href = v._url;
+      var secs = ((performance.now() - t0) / 1000).toFixed(1);
+      $("#done-img-t").textContent = plural(pages.length, "page") + " · " + fmtSize(blob.size) + " · made in " + secs + " s" + (failed ? " · " + plural(failed, "photo") + " skipped (could not be read)" : "");
+      var file = new File([blob], name, { type: "application/pdf" });
+      $("#share-pdf").hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+      $("#share-pdf").onclick = function () { navigator.share({ files: [file], title: name }).catch(function () {}); };
+      $("#prog-img").hidden = true; $("#done-img").hidden = false;
+      $("#done-img").scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (e) {
+      $("#prog-img").hidden = true; showErr("#err-img", e.message || "Something went wrong. Please try again.");
+    }
+    busyImg = false; btn.disabled = false;
+  });
+
+  /* ---------- PDF -> PHOTOS ---------- */
+  var pdfLib = null, pdfLoading = null, pdfState = null, results = [];
+  function loadPdfJs() {
+    if (pdfLib) return Promise.resolve(pdfLib);
+    if (pdfLoading) return pdfLoading;
+    pdfLoading = new Promise(function (res, rej) {
+      var s = document.createElement("script"); s.src = "pdf.min.js";
+      s.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = "pdf.worker.min.js"; pdfLib = window.pdfjsLib; res(pdfLib); };
+      s.onerror = function () { pdfLoading = null; rej(new Error("Could not load the PDF engine. Check your internet connection and try again.")); };
+      document.head.appendChild(s);
+    });
+    return pdfLoading;
+  }
+  function resetPdfOutput() { $("#done-pdf").hidden = true; $("#res").innerHTML = ""; $("#prog-pdf").hidden = true; showErr("#err-pdf", ""); results.forEach(function (r) { if (r.url) URL.revokeObjectURL(r.url); }); results = []; }
+
+  async function openPdf(file, password) {
+    resetPdfOutput();
+    try {
+      var lib = await loadPdfJs();
+      var data = new Uint8Array(await file.arrayBuffer());
+      var task = lib.getDocument({ data: data, password: password || undefined });
+      var doc = await task.promise;
+      pdfState = { file: file, doc: doc };
+      $("#pdf-work").hidden = false;
+      $("#pdf-name").textContent = file.name;
+      $("#pdf-meta").textContent = plural(doc.numPages, "page") + " · " + fmtSize(file.size);
+      $("#range").value = "";
+      $("#range").placeholder = "All " + doc.numPages + " pages, or type 1-3, 5";
+      var pw = $("#pw-row"); if (pw) pw.remove();
+    } catch (e) {
+      $("#pdf-work").hidden = false; pdfState = null;
+      $("#pdf-name").textContent = file.name; $("#pdf-meta").textContent = fmtSize(file.size);
+      if (e && e.name === "PasswordException") {
+        showErr("#err-pdf", password ? "That password is not correct. Try again." : "This PDF is locked. Enter its password to continue.");
+        if (!$("#pw-row")) {
+          var row = document.createElement("div"); row.className = "pw"; row.id = "pw-row";
+          row.innerHTML = '<input class="field" id="pw-in" type="password" placeholder="PDF password" autocomplete="off" aria-label="PDF password"><button class="btn" type="button" id="pw-go">Unlock</button>';
+          $("#err-pdf").after(row);
+          $("#pw-go").onclick = function () { openPdf(file, $("#pw-in").value); };
+        }
+      } else showErr("#err-pdf", (e && e.message && /engine/.test(e.message)) ? e.message : "This file could not be opened. Make sure it is a valid PDF.");
+    }
+  }
+  $("#in-pdf").addEventListener("change", function (e) { var f = e.target.files[0]; if (f) openPdf(f); e.target.value = ""; });
+
+  function parseRange(txt, max) {
+    txt = (txt || "").trim(); var all = [];
+    if (!txt) { for (var i = 1; i <= max; i++) all.push(i); return all; }
+    var seen = {}, out = [];
+    txt.split(/[,\s]+/).filter(Boolean).forEach(function (part) {
+      var m = part.match(/^(\d+)(?:-(\d+))?$/); if (!m) throw new Error("Pages should look like 1-3, 5");
+      var a = +m[1], b = m[2] ? +m[2] : a; if (a > b) { var t = a; a = b; b = t; }
+      if (a < 1 || b > max) throw new Error("This PDF has " + plural(max, "page") + ". Choose pages from 1 to " + max + ".");
+      for (var p = a; p <= b; p++) if (!seen[p]) { seen[p] = 1; out.push(p); }
+    });
+    return out;
+  }
+
+  var busyPdf = false;
+  $("#go-pdf").addEventListener("click", async function () {
+    if (busyPdf || !pdfState) return;
+    var btn = this, pages;
+    showErr("#err-pdf", "");
+    try { pages = parseRange($("#range").value, pdfState.doc.numPages); } catch (e) { showErr("#err-pdf", e.message); return; }
+    busyPdf = true; btn.disabled = true; resetPdfOutput();
+    var fmt = radio("fmt") || "jpg", dpi = +radio("dpi") || 150, base = cleanName(pdfState.file.name, "document");
+    var mime = fmt === "png" ? "image/png" : "image/jpeg", ext = fmt === "png" ? "png" : "jpg", pad = String(pages.length).length;
+    var res = $("#res"), tiles = {};
+    pages.forEach(function (num) {
+      var li = document.createElement("li");
+      li.innerHTML = '<div class="pv">Waiting…</div><div class="cap"><b>Page ' + num + '</b> <span></span></div><a class="dl" href="#" aria-disabled="true">Download</a>';
+      res.appendChild(li); tiles[num] = li;
+    });
+    var t0 = performance.now(), doneCount = 0, pending = new Set();
+    progress($("#prog-pdf"), "prog-pdf-t", "Converting page 1 of " + pages.length + "…", 0);
+    try {
+      for (var k = 0; k < pages.length; k++) {
+        var num = pages[k], page = await pdfState.doc.getPage(num);
+        var sc = dpi / 72, vp = page.getViewport({ scale: sc });
+        if (vp.width * vp.height > 24e6) vp = page.getViewport({ scale: sc * Math.sqrt(24e6 / (vp.width * vp.height)) });
+        var cv = mkCanvas(Math.ceil(vp.width), Math.ceil(vp.height)), ctx = cv.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        page.cleanup();
+        (function (num, cv, k) {
+          var pr = toBlob(cv, mime, 0.92).then(function (blob) {
+            var name = base + "-page-" + String(k + 1).padStart(pad, "0") + "." + ext, url = URL.createObjectURL(blob);
+            results[k] = { name: name, blob: blob, url: url };
+            var li = tiles[num];
+            li.querySelector(".pv").innerHTML = ""; var im = new Image(); im.alt = "Page " + num; im.src = url; li.querySelector(".pv").appendChild(im);
+            li.querySelector(".cap span").textContent = cv.width + "×" + cv.height + " · " + fmtSize(blob.size);
+            var a = li.querySelector("a.dl"); a.href = url; a.download = name; a.removeAttribute("aria-disabled");
+            cv.width = 0; cv.height = 0;
+          }).then(function () { pending.delete(pr); doneCount++; progress($("#prog-pdf"), "prog-pdf-t", "Converting page " + Math.min(doneCount + 1, pages.length) + " of " + pages.length + "…", doneCount / pages.length); });
+          pending.add(pr);
+        })(num, cv, k);
+        if (pending.size >= 2) await Promise.race(Array.from(pending));
+      }
+      await Promise.all(Array.from(pending));
+      var got = results.filter(Boolean);
+      var secs = ((performance.now() - t0) / 1000).toFixed(1);
+      $("#prog-pdf").hidden = true;
+      $("#done-pdf-t").textContent = plural(got.length, "image") + " · made in " + secs + " s";
+      var one = got.length === 1;
+      $("#zip-t").textContent = one ? "Download image" : "Download all (ZIP)";
+      $("#zip-btn").onclick = function () { saveAll(got, base, one); };
+      var files = got.map(function (r) { return new File([r.blob], r.name, { type: mime }); });
+      var canShare = navigator.canShare && navigator.canShare({ files: files });
+      $("#share-img").hidden = !canShare;
+      $("#share-img").onclick = function () { navigator.share({ files: files }).catch(function () {}); };
+      $("#zip-note").hidden = true;
+      $("#done-pdf").hidden = false; $("#done-pdf").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      $("#prog-pdf").hidden = true; showErr("#err-pdf", "Something went wrong while converting. Try Fast quality or fewer pages.");
+    }
+    busyPdf = false; btn.disabled = false;
+  });
+
+  /* ZIP (no compression, so it is instant) */
+  var CRC = (function () { var t = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(u8) { var c = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  async function makeZip(files) {
+    var parts = [], central = [], off = 0;
+    for (var i = 0; i < files.length; i++) {
+      var data = new Uint8Array(await files[i].blob.arrayBuffer()), crc = crc32(data), nm = te.encode(files[i].name);
+      var lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(10, 0, true); lh.setUint16(12, 0x21, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, nm.length, true);
+      parts.push(new Uint8Array(lh.buffer), nm, data);
+      var ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(14, 0x21, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+      central.push(new Uint8Array(ch.buffer), nm);
+      off += 30 + nm.length + data.length;
+    }
+    var cdSize = central.reduce(function (s, p) { return s + p.length; }, 0);
+    var e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [new Uint8Array(e.buffer)]), { type: "application/zip" });
+  }
+  var lastUrl = null;
+  async function saveAll(got, base, one) {
+    var blob, name;
+    if (one) { blob = got[0].blob; name = got[0].name; }
+    else { $("#zip-t").textContent = "Packing…"; blob = await makeZip(got); name = base + "-images.zip"; $("#zip-t").textContent = "Download all (ZIP)"; }
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(blob);
+    var a = document.createElement("a"); a.href = lastUrl; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    var n = $("#zip-note"); n.hidden = false; n.textContent = "Saved " + name + " (" + fmtSize(blob.size) + "). Check your Downloads folder.";
+  }
+
+  /* ---------- drag and drop ---------- */
+  ["dragenter", "dragover"].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); document.body.classList.add("dragging"); }); });
+  ["dragleave", "drop"].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); if (ev === "drop" || !e.relatedTarget) document.body.classList.remove("dragging"); }); });
+  document.addEventListener("drop", function (e) {
+    var fl = e.dataTransfer && e.dataTransfer.files; if (!fl || !fl.length) return;
+    if (app.dataset.mode === "img") addFiles(fl);
+    else { var p = Array.prototype.find.call(fl, function (f) { return /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name); }); if (p) openPdf(p); }
+  });
+  if (!window.matchMedia("(hover: hover)").matches) { $("#drop-img").hidden = true; $("#drop-pdf").hidden = true; }
+
+  /* ---------- install as app + offline ---------- */
+  var deferred = null;
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); deferred = e; $("#install").hidden = false; });
+  $("#install").addEventListener("click", function () { if (!deferred) return; deferred.prompt(); deferred.userChoice.finally(function () { deferred = null; $("#install").hidden = true; }); });
+  window.addEventListener("appinstalled", function () { $("#install").hidden = true; });
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !window.navigator.standalone) $("#ios-hint").hidden = false;
+  try { if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function () {}); } catch (e) {}
+})();
+</script>
+</body>
+</html>
